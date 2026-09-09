@@ -17,5 +17,6 @@
 if {![package vsatisfies [package provide Tcl] 8.4]} then {return}
 if {![package vsatisfies [package provide Eagle] 1.0]} then {return}
 
-package ifneeded HotKey.Template.Common 1.0 \
-    [list source -library true -- [file join $dir hotkey-template-common.eagle]]
+package ifneeded HotKey.Template.Common 1.0 [list \
+    source -library true -package true -- \
+    [file join $dir hotkey-template-common.eagle]]

@@ -118,6 +118,7 @@ if {[string length [package ifneeded Security.Certificates 1.0]] == 0} then {
 ###############################################################################
 
 if {[string length [package ifneeded Harpy.Test 1.0]] == 0} then {
-  package ifneeded Harpy.Test 1.0 \
-      [list source -library true -- [file join $dir test.eagle]] +Locked
+  package ifneeded Harpy.Test 1.0 [list \
+      source -library true -package true -- \
+      [file join $dir test.eagle]] +Locked
 }

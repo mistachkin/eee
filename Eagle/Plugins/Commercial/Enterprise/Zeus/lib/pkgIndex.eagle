@@ -24,5 +24,6 @@ eval [maybeCreatePackageIfNeededCommand \
 
 ###############################################################################
 
-package ifneeded Zeus.Cryptography 1.0 \
-    [list source -library true -- [file join $dir zeus.eagle]]
+package ifneeded Zeus.Cryptography 1.0 [list \
+    source -library true -package true -- \
+    [file join $dir zeus.eagle]]

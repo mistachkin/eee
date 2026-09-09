@@ -37,6 +37,8 @@ eval [maybeCreatePackageIfNeededCommand \
 
 if {[string length [package ifneeded Harpy.Test 1.0]] == 0} then {
   package ifneeded Harpy.Test 1.0 [list apply [list [list dir args] {
-    uplevel 1 [list source -library true -- [file join $dir test.eagle]]
+    uplevel 1 [list \
+        source -library true -package true -- \
+        [file join $dir test.eagle]]
   }] $dir] +Locked
 }

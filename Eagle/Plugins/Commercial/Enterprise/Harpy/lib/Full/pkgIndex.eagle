@@ -79,5 +79,6 @@ if {[info exists tag]} then {
 
 ###############################################################################
 
-package ifneeded Harpy.Test 1.0 \
-    [list source -library true -- [file join $dir test.eagle]] +Locked
+package ifneeded Harpy.Test 1.0 [list \
+    source -library true -package true -- \
+    [file join $dir test.eagle]] +Locked

@@ -1252,9 +1252,9 @@ namespace eval ::Eagle {
     # How it works: it runs inside a try/finally so sensitive locals are
     # always wiped on exit.  Argument parsing handles a fixed set of
     # [source] options (-encoding, -withinfo, -time, -password, -library,
-    # -bundle, -erroronempty, -stoponerror) by collecting each into a
-    # currentOptions array; unknown options raise a descriptive error
-    # listing the accepted set.  The end-of-options marker is the
+    # -package, -bundle, -erroronempty, -stoponerror) by collecting each
+    # into a currentOptions array; unknown options raise a descriptive
+    # error listing the accepted set.  The end-of-options marker is the
     # standard double-dash.  After options, it expects a required file
     # name followed by optional password, salt, iteration count, hash
     # algorithm name, and signature arguments.  When the file is a
@@ -1293,8 +1293,8 @@ namespace eval ::Eagle {
     #           "?options? fileName ?password? ?salt? ?iterationCount?
     #            ?hashAlgorithmName? ?signature?".  Supported options
     #           are -encoding, -withinfo, -time, -password, -library,
-    #           -bundle, -erroronempty, and -stoponerror, terminated
-    #           by an optional "--".
+    #           -package, -bundle, -erroronempty, and -stoponerror,
+    #           terminated by an optional "--".
     #
     # Results:
     #   Returns the result of evaluating the decrypted script in the
@@ -1337,6 +1337,7 @@ namespace eval ::Eagle {
       set defaultOptions(-time) false
       set defaultOptions(-password) ""; # NOTE: For bundle, not Zeus.
       set defaultOptions(-library) false
+      set defaultOptions(-package) false
       set defaultOptions(-bundle) false
       set defaultOptions(-erroronempty) false
       set defaultOptions(-stoponerror) false
@@ -1423,8 +1424,8 @@ namespace eval ::Eagle {
           #
           error [appendArgs \
               "bad option \"" $arg "\": must be --, -bundle, " \
-              "-encoding, -erroronempty, -library, -password, " \
-              "-stoponerror, -time, or -withinfo"]
+              "-encoding, -erroronempty, -library, -package, " \
+              "-password, -stoponerror, -time, or -withinfo"]
         }
       }
 

@@ -24,11 +24,14 @@ eval [maybeCreatePackageIfNeededCommand \
 
 ###############################################################################
 
-package ifneeded Eagle.CIDR 1.0 \
-    [list source -library true -- [file join $dir cidr.eagle]] +Locked
+package ifneeded Eagle.CIDR 1.0 [list \
+    source -library true -package true -- \
+    [file join $dir cidr.eagle]] +Locked
 
-package ifneeded Eagle.Signing 1.0 \
-    [list source -library true -- [file join $dir sign.eagle]] +Locked
+package ifneeded Eagle.Signing 1.0 [list \
+    source -library true -package true -- \
+    [file join $dir sign.eagle]] +Locked
 
-package ifneeded Eagle.OpenAI 1.0 \
-    [list source -library true -- [file join $dir openAI.eagle]] +Locked
+package ifneeded Eagle.OpenAI 1.0 [list \
+    source -library true -package true -- \
+    [file join $dir openAI.eagle]] +Locked
