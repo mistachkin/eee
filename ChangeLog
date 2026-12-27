@@ -3,3 +3,4 @@ Unreleased
   * Add Zeus pi known-answer tests and a standalone BBP benchmark.
   * Validate BBP ranges, poll readiness and roll back pi registration.
   * Certify BBP windows with integer bounds and adaptive precision.
+  * Use bounded native residues and return numeric pi digits directly.

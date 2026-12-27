@@ -12,6 +12,7 @@
 using System;
 using System.Diagnostics;
 using System.IO;
+using System.Numerics;
 using System.Reflection;
 
 // Run the Release build with absolute Eagle.dll and Zeus.dll paths.
@@ -89,6 +90,32 @@ if (args.Length >= 3 && args[2] == "--verify")
 
         if ((string)method.Invoke(null, window) != "D")
             throw new InvalidDataException("uncertified digit at 47");
+    }
+
+    MethodInfo residue = type.GetMethod("Residue",
+        BindingFlags.NonPublic | BindingFlags.Static);
+
+    foreach (long d in new long[] {
+        1, 4, 5, 6, 4294967294, 4294967295, 4294967296, long.MaxValue
+    })
+    foreach (long e in new long[] { 0, 1, 37, long.MaxValue })
+    foreach (int c in new int[] { 4, -2, -1 })
+    {
+        long actual = (long)residue.Invoke(null, new object[] { e, d, c });
+        BigInteger expected = (BigInteger.ModPow(16, e, d) * c) % d;
+
+        if (actual != (expected.Sign < 0 ? expected + d : expected))
+            throw new InvalidDataException($"residue {e}:{d}:{c}");
+    }
+
+    MethodInfo single = type.GetMethod("GetDigit");
+
+    for (int n = 1; n <= 16; n++)
+    {
+        int value = (int)single.Invoke(null, new object[] { null, (long)n });
+
+        if (value.ToString("X")[0] != "243F6A8885A308D3"[n - 1])
+            throw new InvalidDataException($"digit {n}");
     }
 
     // An optional reference file contains uppercase fractional digits,

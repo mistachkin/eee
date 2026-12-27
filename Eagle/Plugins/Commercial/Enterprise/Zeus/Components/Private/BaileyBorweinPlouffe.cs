@@ -190,7 +190,7 @@ internal static class BaileyBorweinPlouffe
     /// <summary>
     /// Computes the single hexadecimal digit of the fractional part of pi at
     /// the one-based position <paramref name="startIndex" />, returned as a
-    /// value in the range zero through fifteen.
+    /// value in the range zero through fifteen without string conversion.
     /// </summary>
     /// <param name="interpreter">
     /// The interpreter polled for cancellation, or null for none.
@@ -206,13 +206,14 @@ internal static class BaileyBorweinPlouffe
         long startIndex          /* in */
         )
     {
-        string s = GetDigits(interpreter, startIndex, 1, null);
-        char c = s[0];
+        if (startIndex < 1)
+        {
+            throw new ArgumentOutOfRangeException(
+                "startIndex", "startIndex must be >= 1.");
+        }
 
-        if ((c >= Characters.Zero) && (c <= Characters.Nine))
-            return c - Characters.Zero;
-
-        return 10 + (c - Characters.A);
+        return (int)ComputeWindow(
+            interpreter, startIndex, 1, DefaultGuardDigits);
     }
     #endregion
 
@@ -277,8 +278,58 @@ internal static class BaileyBorweinPlouffe
     ///////////////////////////////////////////////////////////////////////////
 
     /// <summary>
+    /// Computes a signed BBP component's canonical residue. Reduced
+    /// 32-bit factors have a product that always fits in 64 bits.
+    /// </summary>
+    /// <param name="exponent">Nonnegative exponent of sixteen.</param>
+    /// <param name="modulus">Positive denominator.</param>
+    /// <param name="coefficient">Small signed BBP coefficient.</param>
+    /// <returns>A residue in [0, modulus).</returns>
+    private static long Residue(
+        long exponent,
+        long modulus,
+        int coefficient
+        )
+    {
+        if (modulus == 1)
+            return 0;
+
+        if (modulus > UInt32.MaxValue)
+        {
+            BigInteger power = BigInteger.ModPow(
+                Sixteen, exponent, modulus);
+
+            long signed = (long)((power * coefficient) % modulus);
+
+            return (signed < 0) ? signed + modulus : signed;
+        }
+
+        ulong divisor = (ulong)modulus;
+        ulong factor = 16 % divisor;
+        ulong product = (ulong)Math.Abs(coefficient) % divisor;
+
+        while (exponent != 0)
+        {
+            if ((exponent & 1) != 0)
+                product = (product * factor) % divisor;
+
+            exponent >>= 1;
+
+            if (exponent != 0)
+                factor = (factor * factor) % divisor;
+        }
+
+        if ((coefficient < 0) && (product != 0))
+            product = divisor - product;
+
+        return (long)product;
+    }
+
+    ///////////////////////////////////////////////////////////////////////////
+
+    /// <summary>
     /// Returns a certified, nonnegative integer representing the window.
-    /// The caller validates the arguments. The iteration budget includes
+    /// Uses native residues where safe. The iteration budget includes
     /// retries; checked arithmetic rejects unrepresentable dimensions.
     /// </summary>
     /// <param name="interpreter">Optional owner for limits and readiness.</param>
@@ -318,6 +369,14 @@ internal static class BaileyBorweinPlouffe
             }
 
             BigInteger lower = BigInteger.Zero;
+            ulong partial = 0;
+
+            //
+            // With at most 40 bits per quotient, 2^24 terms fit in a
+            // UInt64 accumulator. Restrict all denominators to 24 bits
+            // as well so the shifted numerator cannot overflow.
+            //
+            bool narrow = (bits <= 40) && (last < (1L << 21));
             long remaining = interval;
             int tick = Environment.TickCount;
 
@@ -345,11 +404,21 @@ internal static class BaileyBorweinPlouffe
                         // quotient. The same translation applies to
                         // both bounds, including across a window wrap.
                         //
-                        BigInteger power = BigInteger.ModPow(
-                            Sixteen, position - k, denominator);
+                        long residue = Residue(
+                            position - k, denominator, coefficient);
 
-                        numerator = ((power * coefficient) %
-                            denominator) << bits;
+                        if (residue == 0)
+                            continue;
+
+                        if (narrow)
+                        {
+                            partial += ((ulong)residue << bits) /
+                                (ulong)denominator;
+
+                            continue;
+                        }
+
+                        numerator = new BigInteger(residue) << bits;
                     }
                     else
                     {
@@ -377,6 +446,9 @@ internal static class BaileyBorweinPlouffe
             // exact floor lies in [lower, lower + 4*(last+1)].
             // Compare BEFORE masking; signed right shifts floor.
             //
+            if (narrow)
+                lower += partial;
+
             int discard = guardDigits * 4;
             BigInteger first = lower >> discard;
             BigInteger final = (lower + 4L * (last + 1)) >> discard;
