@@ -1299,6 +1299,23 @@ zeus-15\.2-static zeus-15\.2-instance$}]}
 
 ###############################################################################
 
+# Independent hexadecimal windows from a high precision pi expansion.
+runTest {test zeus-pi-1.1 {one-based windows and numeric digits} -body {
+  list [zeus pi 1 16] [zeus pi 13 8] [zeus pi 47] [expr {pi(47)}] \
+      [zeus pi 10000 16]
+} -constraints {eagle command.zeus compile.NET_40} -result \
+    {243F6A8885A308D3 08D31319 D 13 68AC8FCFB8016CBD}}
+
+###############################################################################
+
+runTest {test zeus-pi-1.2 {overlap and input validation} -body {
+  list [string equal [string range [zeus pi 9 32] 7 end] \
+      [zeus pi 16 25]] [catch {zeus pi 0}] [catch {zeus pi 1 0}] \
+      [catch {expr {pi(-1)}}]
+} -constraints {eagle command.zeus compile.NET_40} -result {1 1 1 1}}
+
+###############################################################################
+
 runTest {test zeus-16.1 {verify plugin "pi" function} -setup {
   if {[haveConstraint ieee754r2008]} then {
     saveAndResetPrecision 14
