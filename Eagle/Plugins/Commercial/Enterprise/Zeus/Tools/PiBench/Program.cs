@@ -22,7 +22,7 @@ Type type = Assembly.LoadFrom(Path.GetFullPath(args[1])).GetType(
     "BaileyBorweinPlouffe", true);
 MethodInfo method = type.GetMethod("GetDigits");
 // Pass --verify as the third argument for integration checks only.
-if (args.Length == 3 && args[2] == "--verify")
+if (args.Length >= 3 && args[2] == "--verify")
 {
     // Exercise the function swap independently of package initialization.
     Type pi = type.Assembly.GetType("Zeus.Pi", true);
@@ -80,6 +80,39 @@ if (args.Length == 3 && args[2] == "--verify")
         {
             // Expected before any expensive work.
         }
+    }
+
+    // The old implementation returned C instead of D with zero guards.
+    foreach (int guards in new int[] { 0, 1, 4, 8, 16 })
+    {
+        object[] window = { null, 47L, 1, guards };
+
+        if ((string)method.Invoke(null, window) != "D")
+            throw new InvalidDataException("uncertified digit at 47");
+    }
+
+    // An optional reference file contains uppercase fractional digits,
+    // without the integer part or the radix point.
+    if (args.Length == 4)
+    {
+        string digits = File.ReadAllText(args[3]).Trim();
+        Random random = new Random(42);
+
+        for (int i = 0; i < 500; i++)
+        {
+            int start = (i == 0) ? 1 : random.Next(1, 2001);
+            int size = (i == 0) ? 4096 : random.Next(1, 129);
+            object[] input = { null, (long)start, size, i % 10 };
+
+            if ((string)method.Invoke(null, input) !=
+                digits.Substring(start - 1, size))
+                throw new InvalidDataException($"window {start}:{size}");
+        }
+
+        object[] far = { null, 100000L, 256, null };
+
+        if ((string)method.Invoke(null, far) != digits.Substring(99999, 256))
+            throw new InvalidDataException("distant window");
     }
 
     Console.WriteLine("Integration checks passed.");
