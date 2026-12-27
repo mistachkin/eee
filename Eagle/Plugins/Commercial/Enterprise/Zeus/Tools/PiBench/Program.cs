@@ -69,6 +69,14 @@ if (args.Length >= 3 && args[2] == "--verify")
                     null, saved).ToString() != "Ok")
                 throw new InvalidOperationException("restore: " + saved[2]);
         }
+        interpreter.GetProperty("IterationLimit").SetValue(owner, -1);
+        object[] block = { owner, 1000L, 16, null };
+        object[] inside = { owner, 1002L, 8, null };
+
+        if ((string)method.Invoke(null, block) != "349F1C09B075372C" ||
+            (string)method.Invoke(null, inside) != "9F1C09B0")
+            throw new InvalidDataException("cached subwindow");
+
         interpreter.GetProperty("IterationLimit").SetValue(owner, 10);
 
         try
@@ -134,6 +142,35 @@ if (args.Length >= 3 && args[2] == "--verify")
             if ((string)method.Invoke(null, input) !=
                 digits.Substring(start - 1, size))
                 throw new InvalidDataException($"window {start}:{size}");
+        }
+
+        // Cross the prefix, classic, Bellard, parallel and width cutoffs.
+        foreach (var pair in new[] {
+            (1, 127), (1, 128), (1, 129), (1, 16384), (512, 16),
+            (513, 16), (32768, 1), (32769, 1), (1000, 504), (1000, 505)
+        })
+        {
+            object[] input = { null, (long)pair.Item1, pair.Item2, null };
+
+            if ((string)method.Invoke(null, input) !=
+                digits.Substring(pair.Item1 - 1, pair.Item2))
+                throw new InvalidDataException($"threshold {pair}");
+        }
+
+        MethodInfo bellard = type.GetMethod("Bellard",
+            BindingFlags.NonPublic | BindingFlags.Static);
+
+        foreach (int bits in new int[] { 36, 96, 1056 })
+        {
+            object[] serial = { null, 39999L, bits, 1, null, null };
+            object[] parallel = { null, 39999L, bits, 4, null, null };
+
+            bellard.Invoke(null, serial);
+            bellard.Invoke(null, parallel);
+
+            if (!Equals(serial[4], parallel[4]) ||
+                !Equals(serial[5], parallel[5]))
+                throw new InvalidDataException($"parallel bounds {bits}");
         }
 
         object[] far = { null, 100000L, 256, null };
