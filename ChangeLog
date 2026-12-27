@@ -1,3 +1,4 @@
 Unreleased
 
   * Add Zeus pi known-answer tests and a standalone BBP benchmark.
+  * Validate BBP ranges, poll readiness and roll back pi registration.

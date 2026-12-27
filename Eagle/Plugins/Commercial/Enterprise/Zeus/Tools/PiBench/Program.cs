@@ -17,10 +17,75 @@ using System.Reflection;
 // Run the Release build with absolute Eagle.dll and Zeus.dll paths.
 // Set DOTNET_TieredCompilation=0 for comparisons between revisions.
 // This standalone tool requires .NET 10; it is not part of the plugin.
-Assembly.LoadFrom(Path.GetFullPath(args[0]));
+Assembly eagle = Assembly.LoadFrom(Path.GetFullPath(args[0]));
 Type type = Assembly.LoadFrom(Path.GetFullPath(args[1])).GetType(
     "BaileyBorweinPlouffe", true);
 MethodInfo method = type.GetMethod("GetDigits");
+// Pass --verify as the third argument for integration checks only.
+if (args.Length == 3 && args[2] == "--verify")
+{
+    // Exercise the function swap independently of package initialization.
+    Type pi = type.Assembly.GetType("Zeus.Pi", true);
+    Type result = eagle.GetType("Eagle._Components.Public.Result", true);
+    Type interpreter = eagle.GetType(
+        "Eagle._Components.Public.Interpreter", true);
+    MethodInfo create = interpreter.GetMethod("Create",
+        new Type[] { result.MakeByRefType() });
+
+    using (var owner = (IDisposable)create.Invoke(null, new object[] { null }))
+    {
+        if (owner == null)
+            throw new InvalidOperationException("interpreter creation failed");
+
+        object[] saved = { owner, 0L, null };
+        object[] added = { owner, null, null, 0L, null };
+        object[] remove = { owner, null, 0L, null };
+
+        for (int pass = 0; pass < 2; pass++)
+        {
+            if (pi.GetMethod("SaveOriginalFunction").Invoke(
+                    null, saved).ToString() != "Ok")
+                throw new InvalidOperationException("save: " + saved[2]);
+
+            object[] collision = { owner, 0L, null };
+
+            if (pi.GetMethod("CreateAndAddFunction").Invoke(
+                    null, added).ToString() != "Ok")
+                throw new InvalidOperationException("install: " + added[4]);
+
+            if (pi.GetMethod("SaveOriginalFunction").Invoke(
+                    null, collision).ToString() != "Error")
+                throw new InvalidOperationException("saved name collision");
+
+            remove[2] = added[3];
+            added[3] = 0L;
+
+            if (pi.GetMethod("RemoveFunction").Invoke(
+                    null, remove).ToString() != "Ok")
+                throw new InvalidOperationException("remove: " + remove[3]);
+
+            if (pi.GetMethod("RestoreOriginalFunction").Invoke(
+                    null, saved).ToString() != "Ok")
+                throw new InvalidOperationException("restore: " + saved[2]);
+        }
+        interpreter.GetProperty("IterationLimit").SetValue(owner, 10);
+
+        try
+        {
+            method.Invoke(null, new object[] { owner, 1000L, 1, null });
+            throw new InvalidOperationException("iteration limit ignored");
+        }
+        catch (TargetInvocationException e)
+            when (e.InnerException.Message.Contains("pi iteration limit"))
+        {
+            // Expected before any expensive work.
+        }
+    }
+
+    Console.WriteLine("Integration checks passed.");
+    return;
+}
+
 Console.WriteLine("position,count,iterations,msPerCall,bytesPerCall");
 
 foreach (var item in new[] {

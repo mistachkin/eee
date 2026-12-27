@@ -55,17 +55,17 @@ internal static class BaileyBorweinPlouffe
     ///////////////////////////////////////////////////////////////////////////
 
     //
-    // NOTE: Number of inner steps between cancellation / readiness checks.
-    //       Bounds the worst-case latency between a cancellation request
-    //       and the resulting exception throw.
+    // NOTE: Maximum outer iterations between readiness checks.
+    //       A single iteration may involve large integers; the interval
+    //       is a work bound, not a wall-clock guarantee.
     //
     // HACK: This is purposely not read-only.
     //
     /// <summary>
     /// The number of inner steps performed between successive cancellation
-    /// and readiness checks, bounding the latency of a cancellation request.
+    /// and readiness checks. Nonpositive settings poll on every iteration.
     /// </summary>
-    private static long ReadyStepLimit = 100000;
+    private static long ReadyStepLimit = 256;
     #endregion
 
     ///////////////////////////////////////////////////////////////////////////
@@ -143,12 +143,18 @@ internal static class BaileyBorweinPlouffe
     /// </param>
     /// <returns>
     /// The requested hexadecimal digits of pi, left-padded with zeros to the
-    /// requested count.
+    /// requested count. Range and iteration checks precede allocation.
     /// </returns>
     /// <exception cref="ArgumentOutOfRangeException">
     /// Thrown when <paramref name="startIndex" /> or
     /// <paramref name="count" /> is less than one, or when a non-null
     /// <paramref name="guardDigits" /> is negative.
+    /// </exception>
+    /// <exception cref="OverflowException">
+    /// A derived index or bit width exceeds its representation.
+    /// </exception>
+    /// <exception cref="ScriptException">
+    /// The interpreter is not ready or its iteration limit was exceeded.
     /// </exception>
     public static string GetDigits(
         Interpreter interpreter, /* in: OPTIONAL */
@@ -183,23 +189,26 @@ internal static class BaileyBorweinPlouffe
         //       The "checked" guards against arithmetic overflow for
         //       extreme inputs.
         //
+        ThrowIfNotReady(interpreter);
+
         int s = checked(count + localGuardDigits);
+        int bits = checked(4 * s);
+        long N = checked(startIndex - 1 + s);
+        int tailTerms = checked(s + TailTermPadding);
+        long last = checked(N + tailTerms);
 
-        //
-        // NOTE: Last summation index "N" in the shifted formulation.  We
-        //       extract hex digits at positions [startIndex, startIndex +
-        //       count - 1]; setting N = (startIndex - 1) + s shifts those
-        //       digits into the low s hex digits of the scaled integer
-        //       sum (modulo "scale").
-        //
-        long N = checked((startIndex - 1) + (long)s);
+        if (last > (long.MaxValue - 6) / 8)
+            throw new ArgumentOutOfRangeException("startIndex");
 
-        //
-        // NOTE: Fixed-point unit (one ULP corresponds to 16^-s of the
-        //       true fraction).  The final scaled sum is taken modulo
-        //       "scale" to extract the desired hex window.
-        //
-        BigInteger scale = BigInteger.One << (4 * s);
+        if (interpreter != null)
+        {
+            int limit = interpreter.IterationLimit;
+
+            if ((limit >= 0) && (last >= limit))
+                throw new ScriptException("pi iteration limit exceeded");
+        }
+
+        BigInteger scale = BigInteger.One << bits;
 
         BigInteger sumModScale = BigInteger.Zero;
 
@@ -214,7 +223,6 @@ internal static class BaileyBorweinPlouffe
         //       per-term residue.
         //
         long termsUpToN = 4L * (N + 1);
-        int tailTerms = s + TailTermPadding;
 
         BigInteger approxTerms = new BigInteger(
             termsUpToN + 4L * tailTerms);
@@ -222,8 +230,10 @@ internal static class BaileyBorweinPlouffe
         BigInteger KSmall = NextPowerOfTwo((approxTerms * 2) + 2);
         BigInteger carryScaled = BigInteger.Zero;
 
-        long readyLimit = ReadyStepLimit;
-        long readySteps = 0;
+        long readyLimit = Math.Max(1L,
+            System.Threading.Interlocked.Read(ref ReadyStepLimit));
+        long readySteps = readyLimit;
+        int lastCheck = Environment.TickCount;
 
         //
         // NOTE: Main BBP loop.  For each k in [0, N] and each (j, c), the
@@ -252,10 +262,14 @@ internal static class BaileyBorweinPlouffe
         //
         for (long k = 0; k <= N; k++)
         {
-            readySteps++;
-
-            if ((readySteps % readyLimit) == 0)
+            if ((--readySteps == 0) || ((interpreter != null) &&
+                ((readySteps & 15) == 0) &&
+                (unchecked((uint)(Environment.TickCount - lastCheck)) >= 25)))
+            {
                 ThrowIfNotReady(interpreter);
+                readySteps = readyLimit;
+                lastCheck = Environment.TickCount;
+            }
 
             long e = N - k;
 
@@ -325,10 +339,14 @@ internal static class BaileyBorweinPlouffe
 
         for (int t = 1; t <= tailTerms; t++)
         {
-            readySteps++;
-
-            if ((readySteps % readyLimit) == 0)
+            if ((--readySteps == 0) || ((interpreter != null) &&
+                ((readySteps & 15) == 0) &&
+                (unchecked((uint)(Environment.TickCount - lastCheck)) >= 25)))
+            {
                 ThrowIfNotReady(interpreter);
+                readySteps = readyLimit;
+                lastCheck = Environment.TickCount;
+            }
 
             long offset = N + t;
 
@@ -379,6 +397,7 @@ internal static class BaileyBorweinPlouffe
             result = result.Substring(length - count, count);
         }
 
+        ThrowIfNotReady(interpreter);
         return result;
     }
 

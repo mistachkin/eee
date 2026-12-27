@@ -171,91 +171,112 @@ namespace Zeus
 
         #region Public Static Methods
         /// <summary>
-        /// Saves the original core <c>pi</c> function by renaming it to the
-        /// saved name, making room for this function.  This is a no-op when
-        /// the base function does not exist or the saved name is already in
-        /// use.
+        /// Saves the original function without replacing another binding.
+        /// The caller serializes plugin lifecycle operations.
         /// </summary>
-        /// <param name="interpreter">
-        /// The interpreter whose function is renamed.
-        /// </param>
-        /// <param name="result">
-        /// Upon failure, receives an error message describing the problem.
-        /// </param>
-        /// <returns>
-        /// <see cref="ReturnCode.Ok" /> on success; otherwise, another
-        /// <see cref="ReturnCode" /> value that indicates the type of
-        /// failure.
-        /// </returns>
+        /// <param name="interpreter">Owning interpreter.</param>
+        /// <param name="token">Original function identity across renames.</param>
+        /// <param name="result">Error detail on failure.</param>
+        /// <returns>Success only after verifying the new binding.</returns>
         public static ReturnCode SaveOriginalFunction(
-            Interpreter interpreter, /* in */
-            ref Result result        /* out */
+            Interpreter interpreter,
+            ref long token,
+            ref Result result
             )
         {
-            if (interpreter == null)
+            IFunction function = null;
+            long actual = 0;
+
+            if (interpreter.GetFunction(
+                    BaseFunctionName, LookupFlags.Default, ref actual,
+                    ref function, ref result) != ReturnCode.Ok)
             {
-                result = "invalid interpreter";
                 return ReturnCode.Error;
             }
 
-            if ((interpreter.DoesFunctionExist(
-                    BaseFunctionName) == ReturnCode.Ok) &&
+            if ((actual == 0) || (token != 0) ||
                 (interpreter.DoesFunctionExist(
-                    SavedFunctionName) != ReturnCode.Ok))
+                    SavedFunctionName) == ReturnCode.Ok))
             {
-                if (interpreter.RenameFunction(
-                        BaseFunctionName, SavedFunctionName,
-                        false, ref result) != ReturnCode.Ok)
-                {
-                    return ReturnCode.Error;
-                }
+                result = "conflicting pi function binding";
+                return ReturnCode.Error;
             }
 
+            if (interpreter.RenameFunction(
+                    BaseFunctionName, SavedFunctionName,
+                    false, ref result) != ReturnCode.Ok)
+            {
+                return ReturnCode.Error;
+            }
+
+            long renamed = 0;
+
+            if ((interpreter.GetFunction(
+                    SavedFunctionName, LookupFlags.Default, ref renamed,
+                    ref function, ref result) != ReturnCode.Ok) ||
+                (renamed != actual))
+            {
+                result = "could not verify pi function rename";
+                return ReturnCode.Error;
+            }
+
+            token = actual;
             return ReturnCode.Ok;
         }
 
         ///////////////////////////////////////////////////////////////////////
 
         /// <summary>
-        /// Restores the original core <c>pi</c> function by renaming it back
-        /// from the saved name.  This is a no-op when the base function still
-        /// exists or the saved name is not present.
+        /// Restores the original function without replacing another binding.
+        /// The caller serializes plugin lifecycle operations.
         /// </summary>
-        /// <param name="interpreter">
-        /// The interpreter whose function is renamed.
-        /// </param>
-        /// <param name="result">
-        /// Upon failure, receives an error message describing the problem.
-        /// </param>
-        /// <returns>
-        /// <see cref="ReturnCode.Ok" /> on success; otherwise, another
-        /// <see cref="ReturnCode" /> value that indicates the type of
-        /// failure.
-        /// </returns>
+        /// <param name="interpreter">Owning interpreter.</param>
+        /// <param name="token">Original function identity across renames.</param>
+        /// <param name="result">Error detail on failure.</param>
+        /// <returns>Success only after verifying the new binding.</returns>
         public static ReturnCode RestoreOriginalFunction(
-            Interpreter interpreter, /* in */
-            ref Result result        /* out */
+            Interpreter interpreter,
+            ref long token,
+            ref Result result
             )
         {
-            if (interpreter == null)
+            IFunction function = null;
+            long actual = 0;
+
+            if (interpreter.GetFunction(
+                    SavedFunctionName, LookupFlags.Default, ref actual,
+                    ref function, ref result) != ReturnCode.Ok)
             {
-                result = "invalid interpreter";
                 return ReturnCode.Error;
             }
 
-            if ((interpreter.DoesFunctionExist(
-                    BaseFunctionName) != ReturnCode.Ok) &&
+            if ((actual == 0) || (actual != token) ||
                 (interpreter.DoesFunctionExist(
-                    SavedFunctionName) == ReturnCode.Ok))
+                    BaseFunctionName) == ReturnCode.Ok))
             {
-                if (interpreter.RenameFunction(
-                        SavedFunctionName, BaseFunctionName,
-                        false, ref result) != ReturnCode.Ok)
-                {
-                    return ReturnCode.Error;
-                }
+                result = "conflicting pi function binding";
+                return ReturnCode.Error;
             }
 
+            if (interpreter.RenameFunction(
+                    SavedFunctionName, BaseFunctionName,
+                    false, ref result) != ReturnCode.Ok)
+            {
+                return ReturnCode.Error;
+            }
+
+            long renamed = 0;
+
+            if ((interpreter.GetFunction(
+                    BaseFunctionName, LookupFlags.Default, ref renamed,
+                    ref function, ref result) != ReturnCode.Ok) ||
+                (renamed != actual))
+            {
+                result = "could not verify pi function rename";
+                return ReturnCode.Error;
+            }
+
+            token = 0;
             return ReturnCode.Ok;
         }
 
@@ -375,7 +396,8 @@ namespace Zeus
         /// Evaluates the function.  With no argument (arity zero or one) it
         /// delegates to the original core <c>pi</c> function; with a single
         /// digit-position argument it returns the hexadecimal digit of pi at
-        /// that one-based position.  Supplying more than one argument is an
+        /// that one-based position. Readiness errors retain their message.
+        /// Supplying more than one argument is an
         /// error.
         /// </summary>
         /// <param name="interpreter">
@@ -455,6 +477,11 @@ namespace Zeus
             try
             {
                 value = BBP.GetDigit(interpreter, longValue);
+            }
+            catch (ScriptException e)
+            {
+                error = e.Message;
+                code = ReturnCode.Error;
             }
             catch (Exception e)
             {

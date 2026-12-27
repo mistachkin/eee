@@ -127,6 +127,9 @@ namespace Zeus.Commands
         /// <see cref="ReturnCode" /> value that indicates the type of
         /// failure.
         /// </returns>
+        /// <remarks>
+        /// Pi computation failures are reported as script errors.
+        /// </remarks>
         public override ReturnCode Execute(
             Interpreter interpreter, /* in */
             IClientData clientData,  /* in */
@@ -981,8 +984,16 @@ namespace Zeus.Commands
 
                                     if (code == ReturnCode.Ok)
                                     {
-                                        result = BaileyBorweinPlouffe.GetDigits(
-                                            interpreter, startIndex, count, null);
+                                        try
+                                        {
+                                            result = BaileyBorweinPlouffe.GetDigits(
+                                                interpreter, startIndex, count, null);
+                                        }
+                                        catch (Exception e)
+                                        {
+                                            result = e.Message;
+                                            code = ReturnCode.Error;
+                                        }
                                     }
                                 }
 #else
