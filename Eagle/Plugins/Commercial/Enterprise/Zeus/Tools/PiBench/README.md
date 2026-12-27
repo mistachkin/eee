@@ -42,3 +42,36 @@ The benchmark deliberately uses GetDigits even for count 1. The numeric
 GetDigit shortcut is tested separately. The sharp difference between
 one and sixteen digits reflects the bounded UInt64 accumulator; longer
 windows still use BigInteger division. No parallelism or caching.
+
+## Adaptive backend follow-up
+
+The preceding table describes the historical series through #4.
+See backend-samples.csv for a fresh baseline at 99ca9d4 and this
+revision, run consecutively using the same Release procedure. Calling
+thread bytes exclude worker allocations; do not use them as a total.
+Median milliseconds per call, Linux x64, .NET 10.0.0:
+
+Position | Count | Before | After | Ratio
+---:|---:|---:|---:|---:
+1 | 16 | 0.02032 | 0.02128 | 0.95x
+1 | 4096 | 49.5396 | 6.5326 | 7.58x
+1000 | 16 | 1.05332 | 0.24076 | 4.38x
+100000 | 1 | 39.1794 | 16.9134 | 2.32x
+100000 | 16 | 128.7327 | 17.5590 | 7.33x
+100000 | 256 | 251.5016 | 39.0178 | 6.45x
+
+Dispatch uses zero-based offsets internally. Prefixes of 128 or more
+digits with at most 65536 working hex digits use Chudnovsky binary
+splitting. For offsets >=512 and up to 2048 working bits, use
+[Bellard equation 1](https://bellard.org/pi/pi_bin/pi_bin.html).
+At offsets >=32768 allow up to four ranges per batch on the default
+scheduler. Other shapes use classic BBP. These thresholds are initial
+engineering choices, not measured optima. The original BBP iteration
+charge applies before dispatch and on retries. Readiness is cooperative
+between batches; an individual large integer operation cannot be stopped.
+
+Only unlimited interpreter calls with default precision reuse the last
+certified block (at most 256 digits per thread). There is no speculative
+work. A subrange hit still requires readiness. Null interpreter benchmarks
+always compute the window. The verification mode exercises cache
+subranges, limited calls, backend boundaries and serial/parallel bounds.

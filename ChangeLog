@@ -4,3 +4,5 @@ Unreleased
   * Validate BBP ranges, poll readiness and roll back pi registration.
   * Certify BBP windows with integer bounds and adaptive precision.
   * Use bounded native residues and return numeric pi digits directly.
+  * Use bounded parallel Bellard ranges, multiword accumulation and
+    Chudnovsky prefix bounds; reuse certified Zeus pi subwindows.
