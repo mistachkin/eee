@@ -1316,6 +1316,13 @@ runTest {test zeus-pi-1.2 {overlap and input validation} -body {
 
 ###############################################################################
 
+runTest {test zeus-pi-1.3 {reject overflow before allocation} -body {
+  list [catch {zeus pi 1152921504606846976}] \
+      [catch {zeus pi 1 536870912}] [catch {expr {pi(0)}}]
+} -constraints {eagle command.zeus compile.NET_40} -result {1 1 1}}
+
+###############################################################################
+
 runTest {test zeus-16.1 {verify plugin "pi" function} -setup {
   if {[haveConstraint ieee754r2008]} then {
     saveAndResetPrecision 14

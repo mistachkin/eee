@@ -129,6 +129,11 @@ namespace Zeus
         /// by this plugin.
         /// </summary>
         private long savedToken;
+
+        /// <summary>
+        /// Token of the original function while owned by this installation.
+        /// </summary>
+        private long originalToken;
 #endif
         #endregion
         #endregion
@@ -195,12 +200,42 @@ namespace Zeus
 
         ///////////////////////////////////////////////////////////////////////
 
+#if NET_40
+        /// <summary>
+        /// Undoes completed installation steps in reverse order. Each
+        /// token is cleared only after the associated operation succeeds.
+        /// </summary>
+        /// <param name="interpreter">Owner of both bindings.</param>
+        /// <param name="clientData">Plugin context.</param>
+        /// <param name="result">Cleanup error, if any.</param>
+        /// <returns>The status of the first failed step or success.</returns>
+        private ReturnCode RestorePi(
+            Interpreter interpreter,
+            IClientData clientData,
+            ref Result result
+            )
+        {
+            if ((savedToken != 0) && (Pi.RemoveFunction(
+                    interpreter, clientData, ref savedToken,
+                    ref result) != ReturnCode.Ok))
+            {
+                return ReturnCode.Error;
+            }
+
+            if (originalToken == 0)
+                return ReturnCode.Ok;
+
+            return Pi.RestoreOriginalFunction(
+                interpreter, ref originalToken, ref result);
+        }
+#endif
+
         #region IState Members
         /// <summary>
         /// Initializes the plugin.  When licensing is enabled, the plugin's
         /// certificate is verified and the licensed flag is set; on supporting
         /// frameworks the original <c>pi</c> function is saved and the
-        /// enhanced one installed; finally the base initialization runs.
+        /// enhanced one installed. Failure triggers rollback of this swap.
         /// </summary>
         /// <param name="interpreter">
         /// The interpreter the plugin is being initialized in.
@@ -239,19 +274,43 @@ namespace Zeus
 #endif
 
 #if NET_40
-            if (code == ReturnCode.Ok)
+            if ((code == ReturnCode.Ok) && (savedToken == 0))
             {
-                if (Pi.SaveOriginalFunction(
-                        interpreter, ref result) != ReturnCode.Ok)
+                if (Pi.SaveOriginalFunction(interpreter,
+                        ref originalToken, ref result) != ReturnCode.Ok)
                 {
                     return ReturnCode.Error;
                 }
 
-                if ((savedToken == 0) && (Pi.CreateAndAddFunction(
-                        interpreter, this, clientData, ref savedToken,
-                        ref result) != ReturnCode.Ok))
+                bool installed = false;
+
+                try
                 {
-                    return ReturnCode.Error;
+                    code = Pi.CreateAndAddFunction(interpreter,
+                        this, clientData, ref savedToken, ref result);
+
+                    if (code == ReturnCode.Ok)
+                    {
+                        code = base.Initialize(
+                            interpreter, clientData, ref result);
+                    }
+
+                    installed = (code == ReturnCode.Ok);
+                    return code;
+                }
+                finally
+                {
+                    if (!installed)
+                    {
+                        Result error = null;
+
+                        if (RestorePi(interpreter, clientData,
+                                ref error) != ReturnCode.Ok)
+                        {
+                            result = String.Format(
+                                "{0}; pi rollback failed: {1}", result, error);
+                        }
+                    }
                 }
             }
 #endif
@@ -266,7 +325,7 @@ namespace Zeus
 
         /// <summary>
         /// Terminates the plugin.  On supporting frameworks the custom
-        /// <c>pi</c> function is removed and the original restored; when
+        /// <c>pi</c> function is removed and the owned original restored; when
         /// licensing is enabled the certificate state is cleared and the
         /// licensed flag removed; finally the base termination runs.
         /// </summary>
@@ -291,15 +350,8 @@ namespace Zeus
             )
         {
 #if NET_40
-            if ((savedToken != 0) && (Pi.RemoveFunction(
-                    interpreter, clientData, ref savedToken,
-                    ref result) != ReturnCode.Ok))
-            {
-                return ReturnCode.Error;
-            }
-
-            if (Pi.RestoreOriginalFunction(
-                    interpreter, ref result) != ReturnCode.Ok)
+            if (RestorePi(interpreter, clientData,
+                    ref result) != ReturnCode.Ok)
             {
                 return ReturnCode.Error;
             }
